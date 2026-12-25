@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ficha de treino</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--giz:#eef0f2;--ferro:#1d2228;--azul:#1757b8;--vermelho:#c8262c;--amarelo:#f2b807}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--giz);color:var(--ferro);font:16px/1.5 Barlow,system-ui,sans-serif}
+h1,h2,h3{font-family:'Barlow Condensed',sans-serif;line-height:1.1;margin:0 0 8px}
+h1{font-size:2.6rem}
+header{background:var(--ferro);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:6px solid var(--vermelho)}
+header h2{margin:0}
+main{max-width:1100px;margin:auto;padding:16px}
+button,input,select,textarea{font:inherit;padding:9px 12px;border:1px solid #9aa3ad;border-radius:6px;background:#fff;color:var(--ferro)}
+button{cursor:pointer;font-weight:600}
+.pri{background:var(--azul);border-color:var(--azul);color:#fff}
+#login{max-width:360px;margin:12vh auto;display:grid;gap:12px;padding:16px}
+.cols{display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));align-items:start}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.row>input[type=search]{flex:1 1 100%}
+.item{background:#fff;border-left:8px solid var(--azul);padding:12px;margin-bottom:8px}
+.lin{display:flex;gap:12px;align-items:center}
+.lin img{width:72px;height:72px;object-fit:cover}
+.lin div{flex:1;min-width:0}
+small{color:#59626c;display:block}
+video{width:100%;max-height:320px;background:#000;margin-top:8px}
+.campos{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+.campos input,textarea{width:100%}
+.dia[aria-pressed=true]{background:var(--amarelo);border-color:var(--amarelo)}
+footer{font-size:.85rem;padding:24px 16px;text-align:center}
+</style>
+</head>
+<body>
+<section id="login">
+  <h1>Sua ficha de treino</h1>
+  <p>Monte os treinos da semana e veja a execução de cada exercício.</p>
+  <button class="pri" id="google">Entrar com Google</button>
+  <button id="apple" style="background:#000;color:#fff">Entrar com Apple</button>
+  <button id="demo" hidden>Testar sem login</button>
+  <small id="erro" role="alert"></small>
+</section>
+
+<div id="app" hidden>
+  <header><h2 id="ola"></h2><button id="sair">Sair</button></header>
+  <main class="cols">
+    <section>
+      <h2>Sugestões por objetivo</h2>
+      <div class="row"><select id="obj" aria-label="Objetivo"></select>
+        <select id="freq" aria-label="Dias por semana"><option value="3">3 dias</option><option value="4">4 dias</option><option value="5">5 dias</option></select>
+        <select id="local" aria-label="Onde treina"><option value="">Academia completa</option><option value="casa">Casa: halteres, banco e polia</option></select>
+        <button class="pri" id="gerar">Usar este plano</button></div>
+      <p id="info"></p>
+      <details id="gordura" hidden><summary>Exercícios mais intensos por grupo muscular</summary><div id="grupos"></div></details>
+      <h2>Meu treino</h2>
+      <div class="row" id="dias"></div>
+      <div class="row"><button id="novo">Novo dia</button><button id="ren">Renomear</button><span id="status"></span></div>
+      <div id="ficha"></div>
+    </section>
+    <section>
+      <h2>Exercícios</h2>
+      <div class="row">
+        <input type="search" id="q" placeholder="Buscar (ex.: supino, bench press)">
+        <select id="musculo"></select><select id="equip"></select><select id="nivel"></select>
+      </div>
+      <div id="lista"></div>
+      <button id="mais">Mostrar mais</button>
+    </section>
+  </main>
+  <footer>Dados dos exercícios: <a href="https://movekit.com">MoveKit</a>, licença <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</footer>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+// Cole aqui a configuração do seu projeto Firebase (Configurações do projeto > Seus apps)
+const firebaseConfig = { apiKey: "COLE_AQUI", authDomain: "", projectId: "", appId: "" };
+const BASE = "https://movekit-dev.github.io/exercise-database/data/exercises.json";
+
+const PT = {Quadriceps:"Quadríceps",Glutes:"Glúteos",Hamstrings:"Posteriores",Calves:"Panturrilhas",Core:"Abdômen/core",Adductors:"Adutores",Biceps:"Bíceps",Triceps:"Tríceps",Forearms:"Antebraços",Shoulders:"Ombros",Chest:"Peito",Back:"Costas",Trapezius:"Trapézio","Lower Back":"Lombar",Tibialis:"Tibial",
+Bodyweight:"Peso corporal",Dumbbell:"Halteres",Barbell:"Barra",Bench:"Banco",Machine:"Máquina","Cable Machine":"Polia/cabo",Band:"Elástico",Box:"Caixa","Squat Rack":"Rack","Pull-up Bar":"Barra fixa","Stability Ball":"Bola suíça",
+beginner:"Iniciante",intermediate:"Intermediário",advanced:"Avançado"};
+// Orientações gerais por padrão de movimento (não fazem parte da biblioteca)
+const DICAS = {
+Push:"Escápulas firmes, punhos alinhados aos cotovelos. Solte o ar ao empurrar.",
+Pull:"Comece puxando pelas escápulas, sem balançar o tronco. Volte controlando.",
+Squat:"Pés firmes, joelhos na direção dos pés, tronco estável. Desça até onde mantiver a coluna neutra.",
+Hinge:"Leve o quadril para trás com a coluna neutra e a carga perto do corpo.",
+Lunge:"Passada estável, joelho da frente na direção do pé, tronco alto.",
+Isolation:"Mova só a articulação alvo, sem impulso, e controle a descida.",
+Core:"Contraia o abdômen e não deixe a lombar arquear.",
+Stretch:"Alongue sem dor e respire devagar.",
+Mobility:"Movimento lento, na amplitude confortável."};
+
+const $ = id => document.getElementById(id);
+const t = v => PT[v] || v;
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const configurado = firebaseConfig.apiKey !== "COLE_AQUI";
+let db, uid, ex = [], mapa = {}, dias, atual = 0, limite = 20, timer;
+
+function falha(e){ $("erro").textContent = "Não foi possível abrir: " + (e.code || e.message); }
+// O navegador pode bloquear o armazenamento (pré-visualização, arquivo local, modo privado)
+function lerLocal(){ try { return JSON.parse(localStorage.getItem("treino-demo")); } catch { return null; } }
+async function baixarBase(){
+  for (const url of ["https://cdn.jsdelivr.net/gh/movekit-dev/exercise-database@main/data/exercises.json", BASE]) {
+    try { const r = await fetch(url); if (r.ok) return (await r.json()).exercises; } catch {}
+  }
+  throw new Error("a base de exercícios não carregou. Se você está na pré-visualização de um app, abra a versão publicada no navegador.");
+}
+
+if (configurado) {
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.firestore();
+  firebase.auth().onAuthStateChanged(u => u ? abrir(u.uid, u.displayName) : mostrar(false));
+  const entrar = p => firebase.auth().signInWithPopup(p).catch(falha);
+  $("google").onclick = () => entrar(new firebase.auth.GoogleAuthProvider());
+  $("apple").onclick = () => { const p = new firebase.auth.OAuthProvider("apple.com"); p.addScope("name"); entrar(p); };
+} else {
+  $("demo").hidden = false;
+  $("google").disabled = $("apple").disabled = true;
+  $("erro").textContent = "Login desativado: falta configurar o Firebase.";
+  $("demo").onclick = () => abrir(null, "modo de teste");
+}
+$("sair").onclick = () => configurado ? firebase.auth().signOut().then(() => location.reload()) : location.reload();
+
+function mostrar(logado){ $("app").hidden = !logado; $("login").hidden = logado; }
+
+async function abrir(id, nome){
+  uid = id;
+  try {
+    const salvo = uid ? (await db.doc("treinos/" + uid).get()).data() : lerLocal();
+    dias = salvo?.dias?.length ? salvo.dias : [{nome:"Treino A", itens:[]}];
+    if (!ex.length) {
+      ex = await baixarBase();
+      ex.forEach(e => mapa[e.id] = e);
+      await traduzir();
+      iniciarPlanos();
+      opcoes("musculo", "Músculo", e => e.primaryMuscles);
+      opcoes("equip", "Equipamento", e => e.equipment);
+      opcoes("nivel", "Nível", e => [e.difficulty]);
+    }
+  } catch (e) { mostrar(false); return falha(e); }
+  $("ola").textContent = "Olá, " + (nome || "atleta");
+  mostrar(true); ficha(); lista();
+}
+
+function opcoes(id, rotulo, get){
+  const v = [...new Set(ex.flatMap(get))].sort((a,b) => t(a).localeCompare(t(b)));
+  $(id).innerHTML = `<option value="">${rotulo}</option>` + v.map(x => `<option value="${esc(x)}">${esc(t(x))}</option>`).join("");
+}
+
+const cabeca = e => `<div class="lin"><img src="${esc(e.poster)}" alt="" loading="lazy"><div><h3>${esc(nome(e))}</h3><small>${esc(e.name)}</small><small>${esc(e.primaryMuscles.map(t).join(", "))}. ${esc(e.equipment.map(t).join(", "))}.</small></div>`;
+
+function lista(){
+  const q = $("q").value.toLowerCase(), m = $("musculo").value, eq = $("equip").value, n = $("nivel").value;
+  const r = ex.filter(e => (!q || [nome(e), e.name, ...e.aliases].join(" ").toLowerCase().includes(q))
+    && (!m || e.primaryMuscles.includes(m)) && (!eq || e.equipment.includes(eq)) && (!n || e.difficulty === n));
+  $("lista").innerHTML = r.slice(0, limite).map(e => `<div class="item">${cabeca(e)}<button class="pri" data-add="${esc(e.id)}" aria-label="Adicionar ${esc(nome(e))}">Adicionar</button></div></div>`).join("") || "<p>Nenhum exercício encontrado. Tente outro filtro.</p>";
+  $("mais").hidden = r.length <= limite;
+}
+
+function ficha(){
+  $("dias").innerHTML = dias.map((d,i) => `<button class="dia" data-dia="${i}" aria-pressed="${i===atual}">${esc(d.nome)}</button>`).join("");
+  $("ficha").innerHTML = dias[atual].itens.map((it,i) => {
+    const e = mapa[it.id]; if (!e) return "";
+    const campo = (k, l) => `<label>${l}<input data-i="${i}" data-k="${k}" value="${esc(it[k])}"></label>`;
+    return `<article class="item">${cabeca(e)}</div>
+      <div class="campos">${campo("s","Séries")}${campo("r","Reps")}${campo("c","Carga")}${campo("d","Descanso")}</div>
+      <details><summary>Como executar</summary>
+        <video src="${esc(e.preview)}" controls loop muted playsinline preload="none" poster="${esc(e.poster)}"></video>
+        <p>${e.movementPattern.map(p => DICAS[p]).filter(Boolean).join(" ") || "Siga o vídeo com movimento controlado."}${e.isUnilateral ? " Faça os dois lados." : ""}</p>
+        <small>Nível: ${esc(t(e.difficulty))}. Auxiliares: ${esc(e.secondaryMuscles.map(t).join(", ") || "nenhum")}. <a href="${esc(e.url)}" target="_blank" rel="noopener">Ver no MoveKit</a></small>
+      </details>
+      <textarea data-i="${i}" data-k="n" placeholder="Anotações">${esc(it.n)}</textarea>
+      <div class="row"><button data-sobe="${i}">Subir</button><button data-tira="${i}">Remover</button></div></article>`;
+  }).join("") || "<p>Este dia está vazio. Adicione exercícios pela lista.</p>";
+}
+
+function salvar(){
+  $("status").textContent = "Salvando…";
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    try {
+      if (uid) await db.doc("treinos/" + uid).set({dias});
+      else localStorage.setItem("treino-demo", JSON.stringify({dias}));
+      $("status").textContent = "Salvo";
+    } catch { $("status").textContent = uid ? "Não salvou. Verifique a conexão e as regras do Firestore." : "Este navegador não deixa salvar; o treino se perde ao fechar."; }
+  }, 600);
+}
+
+$("app").addEventListener("click", ev => {
+  const b = ev.target.closest("button"); if (!b) return;
+  const d = b.dataset, itens = dias?.[atual].itens;
+  if (d.add) { itens.push({id:d.add, s:"3", r:"10-12", c:"", d:"60s", n:""}); b.textContent = "Adicionado"; }
+  else if (d.tira) itens.splice(+d.tira, 1);
+  else if (d.sobe) { const i = +d.sobe; if (!i) return; [itens[i-1], itens[i]] = [itens[i], itens[i-1]]; }
+  else if (d.dia) { atual = +d.dia; return ficha(); }
+  else if (b.id === "novo") { dias.push({nome:"Treino " + String.fromCharCode(65 + dias.length), itens:[]}); atual = dias.length - 1; }
+  else if (b.id === "ren") { const n = prompt("Nome do dia", dias[atual].nome); if (!n) return; dias[atual].nome = n; }
+  else if (b.id === "mais") { limite += 20; return lista(); }
+  else return;
+  ficha(); salvar();
+});
+$("app").addEventListener("input", ev => {
+  const d = ev.target.dataset;
+  if (d.k) { dias[atual].itens[+d.i][d.k] = ev.target.value; salvar(); }
+  else if (["q","musculo","equip","nivel"].includes(ev.target.id)) { limite = 20; lista(); }
+});
+
+// ---- Tradução oficial da biblioteca (sem ela, o nome fica em inglês) ----
+const I18N = "https://cdn.jsdelivr.net/gh/movekit-dev/exercise-database@main/data/i18n/pt-BR.json";
+const nomes = {};
+const nome = e => nomes[e.id] || nomes[e.slug] || e.name;
+async function traduzir(){
+  try {
+    const j = await (await fetch(I18N)).json(), raw = j.exercises || j;
+    const pares = Array.isArray(raw) ? raw.map(x => [x.id || x.slug, x]) : Object.entries(raw);
+    for (const [k, x] of pares) for (const chave of [k, x.id, x.slug]) if (chave && x.name) nomes[chave] = x.name;
+  } catch { $("status").textContent = "Tradução indisponível; nomes em inglês."; }
+}
+
+// ---- Planos ----
+// Cada vaga: [músculo ou padrão de movimento, nomes preferidos em ordem]
+const V = {
+ supino:["Chest","^barbell bench press$;bench press"], inclinado:["Chest","incline.*press"],
+ puxada:["Back","^pull.?ups?$;lat pulldown;pulldown;chin"], remada:["Back","bent over row;row"], pullover:["Back","straight.arm;pullover"],
+ desenv:["Shoulders","overhead press;shoulder press"], lateral:["Shoulders","dumbbell lateral raise;lateral raise"], posterior:["Shoulders","rear delt;face pull;reverse fly"],
+ biceps:["Biceps","curl"], triceps:["Triceps","pushdown;extension;skull"],
+ agacha:["Quadriceps","^barbell squat$;squat"], perna:["Quadriceps","leg press;split squat;lunge"],
+ terra:["Hamstrings","romanian"], flexora:["Hamstrings","leg curl"], ponte:["Glutes","hip thrust;glute bridge"], abducao:["Glutes","abduction"],
+ pant:["Calves","calf raise"], core:["Core","plank;leg raise;crunch"], cardio:["Cardio","bike;treadmill;elliptical;rowing"], mob:["Mobility","hip;shoulder;thoracic"]};
+const D = {
+ full1:"agacha supino remada lateral core", full2:"terra desenv puxada perna triceps core", full3:"ponte inclinado remada agacha biceps pant",
+ sup1:"supino remada desenv puxada biceps triceps", sup2:"inclinado puxada lateral remada triceps biceps",
+ inf1:"agacha terra perna pant core", inf2:"ponte agacha flexora abducao pant core",
+ push:"supino desenv inclinado lateral triceps", pull:"puxada remada posterior biceps core", legs:"agacha terra perna flexora pant",
+ vA:"puxada remada pullover posterior biceps core", vB:"desenv inclinado lateral posterior triceps", vC:"puxada lateral remada supino core",
+ glu1:"ponte terra abducao perna core", glu2:"agacha ponte flexora abducao pant"};
+const OBJ = {
+ v:{n:"Shape em V",s:"3",r:"8-15",d:"75s",t:"Prioriza costas (puxadas e remadas) e a lateral dos ombros. O V depende também de reduzir gordura na cintura.",
+   3:["vA","vB","full1"],4:["vA","inf1","vB","vC"],5:["vA","vB","inf1","vC","sup2"]},
+ hip:{n:"Ganhar massa",s:"3",r:"8-12",d:"90s",t:"Perto da falha, aumentando carga ou repetições aos poucos.",
+   3:["full1","full2","full3"],4:["sup1","inf1","sup2","inf2"],5:["push","pull","legs","sup2","inf2"]},
+ emag:{n:"Emagrecer",s:"3",r:"12-15",d:"45s",extra:"cardio",t:"Não dá para queimar gordura de um local específico. A perda vem do déficit calórico; o treino ajuda no gasto e preserva músculo.",
+   3:["full1","full2","full3"],4:["sup1","inf1","full2","full3"],5:["full1","sup1","inf2","full2","full3"]},
+ forca:{n:"Força",s:"4",r:"4-6",d:"3min",t:"Cargas altas e técnica firme. Aqueça antes das séries pesadas.",
+   3:["full1","full2","full3"],4:["sup1","inf1","sup2","inf2"],5:["sup1","inf1","full3","sup2","inf2"]},
+ glu:{n:"Glúteos e pernas",s:"3",r:"8-15",d:"90s",t:"Mais volume de quadril e pernas, mantendo o tronco.",
+   3:["glu1","sup1","glu2"],4:["glu1","sup1","glu2","sup2"],5:["glu1","sup1","glu2","sup2","inf1"]},
+ saude:{n:"Saúde, mobilidade e postura",s:"2",r:"10-15",d:"60s",extra:"mob",t:"Corpo inteiro com mobilidade no fim de cada dia. Comece leve.",
+   3:["full1","full2","full3"],4:["full1","full2","full3","sup2"],5:["full1","full2","full3","sup2","inf2"]}};
+const CASA = ["Dumbbell","Bench","Cable Machine","Bodyweight","Pull-up Bar"];
+const cabe = e => !$("local").value || e.equipment.every(q => CASA.includes(q));
+const doPadrao = m => m === "Cardio" || m === "Mobility";
+
+function escolher(vaga, usados, noDia){
+  const [m, prefs] = V[vaga];
+  const pool = ex.filter(e => cabe(e) && e.difficulty !== "advanced" && !noDia.has(e.id) && (doPadrao(m)
+    ? e.movementPattern.includes(m)
+    : e.primaryMuscles.includes(m) && !e.movementPattern.some(p => ["Stretch","Mobility","Cardio"].includes(p))));
+  const nota = e => { const i = prefs.split(";").findIndex(p => new RegExp(p, "i").test(e.name)); return (i < 0 ? 99 : i) * 1000 + (usados.has(e.id) ? 500 : 0) + e.name.length; };
+  return pool.sort((a,b) => nota(a) - nota(b))[0];
+}
+
+function plano(){
+  const o = OBJ[$("obj").value], usados = new Set();
+  return o[$("freq").value].map((tipo, i) => {
+    const noDia = new Set(), itens = [];
+    for (const vaga of (D[tipo] + " " + (o.extra || "")).trim().split(" ")) {
+      const e = escolher(vaga, usados, noDia); if (!e) continue;
+      noDia.add(e.id); usados.add(e.id);
+      const [s,r,d] = vaga === "cardio" ? ["1","10-20 min","-"] : vaga === "mob" ? ["2","30-60s","30s"] : [o.s,o.r,o.d];
+      itens.push({id:e.id, s, r, d, c:"", n:""});
+    }
+    return {nome:"Treino " + "ABCDE"[i], itens};
+  });
+}
+
+function mostrarInfo(){
+  const id = $("obj").value;
+  $("info").textContent = OBJ[id].t;
+  $("gordura").hidden = id !== "emag";
+  if (id !== "emag") return;
+  // MET: estimativa de intensidade fornecida pela biblioteca
+  $("grupos").innerHTML = ["Quadriceps","Glutes","Hamstrings","Back","Chest","Shoulders","Core"].map(m => {
+    const top = ex.filter(e => cabe(e) && e.primaryMuscles.includes(m) && e.difficulty !== "advanced").sort((a,b) => b.met - a.met).slice(0,3);
+    return `<p><b>${esc(t(m))}</b>: ${top.map(e => `${esc(nome(e))} (MET ${esc(e.met)})`).join("; ")}</p>`;
+  }).join("");
+}
+
+function iniciarPlanos(){
+  $("obj").innerHTML = Object.entries(OBJ).map(([k,o]) => `<option value="${k}">${o.n}</option>`).join("");
+  $("obj").onchange = $("local").onchange = mostrarInfo;
+  $("gerar").onclick = () => {
+    if (dias.some(d => d.itens.length) && !confirm("Substituir o treino atual por este plano?")) return;
+    dias = plano(); atual = 0; ficha(); salvar();
+  };
+  mostrarInfo();
+}
+</script>
+</body>
+</html>
