@@ -47,12 +47,13 @@ footer{font-size:.85rem;padding:24px 16px;text-align:center}
   <header><h2 id="ola"></h2><button id="sair">Sair</button></header>
   <main class="cols">
     <section>
-      <h2>Sugestões por objetivo</h2>
+      <h2>Modelos prontos</h2>
       <div class="row"><select id="obj" aria-label="Objetivo"></select>
         <select id="freq" aria-label="Dias por semana"><option value="3">3 dias</option><option value="4">4 dias</option><option value="5">5 dias</option></select>
         <select id="local" aria-label="Onde treina"><option value="">Academia completa</option><option value="casa">Casa: halteres, banco e polia</option></select>
-        <button class="pri" id="gerar">Usar este plano</button></div>
+        <button class="pri" id="gerar">Usar este modelo</button></div>
       <p id="info"></p>
+      <div id="modelo"></div>
       <details id="gordura" hidden><summary>Exercícios mais intensos por grupo muscular</summary><div id="grupos"></div></details>
       <h2>Meu treino</h2>
       <div class="row" id="dias"></div>
@@ -154,11 +155,18 @@ function opcoes(id, rotulo, get){
 
 const cabeca = e => `<div class="lin"><img src="${esc(e.poster)}" alt="" loading="lazy"><div><h3>${esc(nome(e))}</h3><small>${esc(e.name)}</small><small>${esc(e.primaryMuscles.map(t).join(", "))}. ${esc(e.equipment.map(t).join(", "))}.</small></div>`;
 
+function execucao(e){
+  return `<details><summary>Ver execução</summary>
+    <video src="${esc(e.preview)}" controls loop muted playsinline preload="none" poster="${esc(e.poster)}"></video>
+    <p>${e.movementPattern.map(p => DICAS[p]).filter(Boolean).join(" ") || "Siga o vídeo com movimento controlado."}${e.isUnilateral ? " Faça os dois lados." : ""}</p>
+    <small>Nível: ${esc(t(e.difficulty))}. Auxiliares: ${esc(e.secondaryMuscles.map(t).join(", ") || "nenhum")}. <a href="${esc(e.url)}" target="_blank" rel="noopener">Ver no MoveKit</a></small></details>`;
+}
+
 function lista(){
   const q = $("q").value.toLowerCase(), m = $("musculo").value, eq = $("equip").value, n = $("nivel").value;
   const r = ex.filter(e => (!q || [nome(e), e.name, ...e.aliases].join(" ").toLowerCase().includes(q))
     && (!m || e.primaryMuscles.includes(m)) && (!eq || e.equipment.includes(eq)) && (!n || e.difficulty === n));
-  $("lista").innerHTML = r.slice(0, limite).map(e => `<div class="item">${cabeca(e)}<button class="pri" data-add="${esc(e.id)}" aria-label="Adicionar ${esc(nome(e))}">Adicionar</button></div></div>`).join("") || "<p>Nenhum exercício encontrado. Tente outro filtro.</p>";
+  $("lista").innerHTML = r.slice(0, limite).map(e => `<div class="item">${cabeca(e)}<button class="pri" data-add="${esc(e.id)}" aria-label="Adicionar ${esc(nome(e))}">Adicionar</button></div>${execucao(e)}</div>`).join("") || "<p>Nenhum exercício encontrado. Tente outro filtro.</p>";
   $("mais").hidden = r.length <= limite;
 }
 
@@ -169,11 +177,7 @@ function ficha(){
     const campo = (k, l) => `<label>${l}<input data-i="${i}" data-k="${k}" value="${esc(it[k])}"></label>`;
     return `<article class="item">${cabeca(e)}</div>
       <div class="campos">${campo("s","Séries")}${campo("r","Reps")}${campo("c","Carga")}${campo("d","Descanso")}</div>
-      <details><summary>Como executar</summary>
-        <video src="${esc(e.preview)}" controls loop muted playsinline preload="none" poster="${esc(e.poster)}"></video>
-        <p>${e.movementPattern.map(p => DICAS[p]).filter(Boolean).join(" ") || "Siga o vídeo com movimento controlado."}${e.isUnilateral ? " Faça os dois lados." : ""}</p>
-        <small>Nível: ${esc(t(e.difficulty))}. Auxiliares: ${esc(e.secondaryMuscles.map(t).join(", ") || "nenhum")}. <a href="${esc(e.url)}" target="_blank" rel="noopener">Ver no MoveKit</a></small>
-      </details>
+      ${execucao(e)}
       <textarea data-i="${i}" data-k="n" placeholder="Anotações">${esc(it.n)}</textarea>
       <div class="row"><button data-sobe="${i}">Subir</button><button data-tira="${i}">Remover</button></div></article>`;
   }).join("") || "<p>Este dia está vazio. Adicione exercícios pela lista.</p>";
@@ -225,7 +229,8 @@ async function traduzir(){
 // ---- Planos ----
 // Cada vaga: [músculo ou padrão de movimento, nomes preferidos em ordem]
 const V = {
- supino:["Chest","^barbell bench press$;bench press"], inclinado:["Chest","incline.*press"],
+ supino:["Chest","^barbell bench press$;bench press;push.?up"], inclinado:["Chest","incline.*press;incline.*push"],
+ plio:["Plyometric","burpee;jump"],
  puxada:["Back","^pull.?ups?$;lat pulldown;pulldown;chin"], remada:["Back","bent over row;row"], pullover:["Back","straight.arm;pullover"],
  desenv:["Shoulders","overhead press;shoulder press"], lateral:["Shoulders","dumbbell lateral raise;lateral raise"], posterior:["Shoulders","rear delt;face pull;reverse fly"],
  biceps:["Biceps","curl"], triceps:["Triceps","pushdown;extension;skull"],
@@ -233,6 +238,7 @@ const V = {
  terra:["Hamstrings","romanian"], flexora:["Hamstrings","leg curl"], ponte:["Glutes","hip thrust;glute bridge"], abducao:["Glutes","abduction"],
  pant:["Calves","calf raise"], core:["Core","plank;leg raise;crunch"], cardio:["Cardio","bike;treadmill;elliptical;rowing"], mob:["Mobility","hip;shoulder;thoracic"]};
 const D = {
+ hiit1:"cardio plio core agacha cardio", hiit2:"plio cardio supino core plio", hiit3:"cardio ponte plio remada core",
  full1:"agacha supino remada lateral core", full2:"terra desenv puxada perna triceps core", full3:"ponte inclinado remada agacha biceps pant",
  sup1:"supino remada desenv puxada biceps triceps", sup2:"inclinado puxada lateral remada triceps biceps",
  inf1:"agacha terra perna pant core", inf2:"ponte agacha flexora abducao pant core",
@@ -252,9 +258,16 @@ const OBJ = {
    3:["glu1","sup1","glu2"],4:["glu1","sup1","glu2","sup2"],5:["glu1","sup1","glu2","sup2","inf1"]},
  saude:{n:"Saúde, mobilidade e postura",s:"2",r:"10-15",d:"60s",extra:"mob",t:"Corpo inteiro com mobilidade no fim de cada dia. Comece leve.",
    3:["full1","full2","full3"],4:["full1","full2","full3","sup2"],5:["full1","full2","full3","sup2","inf2"]}};
+OBJ.cal = {n:"Calistenia (peso corporal)",s:"3",r:"até 2 antes da falha",d:"90s",eq:["Bodyweight","Pull-up Bar","Bench","Box"],t:"Progrida com mais repetições ou variações mais difíceis. Requer barra fixa.",
+  3:["full1","full2","full3"],4:["sup1","inf1","sup2","inf2"],5:["push","pull","legs","sup2","inf2"]};
+OBJ.hiit = {n:"Cardio e HIIT",s:"4",r:"30s forte",d:"30s",t:"Aqueça antes. Reduza o ritmo se perder a técnica.",
+  3:["hiit1","hiit2","hiit3"],4:["hiit1","hiit2","hiit3","hiit1"],5:["hiit1","hiit2","hiit3","hiit1","hiit2"]};
 const CASA = ["Dumbbell","Bench","Cable Machine","Bodyweight","Pull-up Bar"];
-const cabe = e => !$("local").value || e.equipment.every(q => CASA.includes(q));
-const doPadrao = m => m === "Cardio" || m === "Mobility";
+const cabe = e => {
+  const eq = OBJ[$("obj").value]?.eq;
+  return (!eq || e.equipment.every(q => eq.includes(q))) && (!$("local").value || e.equipment.every(q => CASA.includes(q)));
+};
+const doPadrao = m => ["Cardio","Mobility","Plyometric"].includes(m);
 
 function escolher(vaga, usados, noDia){
   const [m, prefs] = V[vaga];
@@ -272,7 +285,7 @@ function plano(){
     for (const vaga of (D[tipo] + " " + (o.extra || "")).trim().split(" ")) {
       const e = escolher(vaga, usados, noDia); if (!e) continue;
       noDia.add(e.id); usados.add(e.id);
-      const [s,r,d] = vaga === "cardio" ? ["1","10-20 min","-"] : vaga === "mob" ? ["2","30-60s","30s"] : [o.s,o.r,o.d];
+      const [s,r,d] = vaga === "cardio" && $("obj").value !== "hiit" ? ["1","10-20 min","-"] : vaga === "mob" ? ["2","30-60s","30s"] : [o.s,o.r,o.d];
       itens.push({id:e.id, s, r, d, c:"", n:""});
     }
     return {nome:"Treino " + "ABCDE"[i], itens};
@@ -282,6 +295,10 @@ function plano(){
 function mostrarInfo(){
   const id = $("obj").value;
   $("info").textContent = OBJ[id].t;
+  $("modelo").innerHTML = plano().map(d => `<details class="item"><summary><b>${esc(d.nome)}</b> (${d.itens.length} exercícios)</summary>${d.itens.map(it => {
+    const e = mapa[it.id];
+    return `<p><b>${esc(nome(e))}</b>: ${esc(it.s)} x ${esc(it.r)}</p>${execucao(e)}`;
+  }).join("")}</details>`).join("");
   $("gordura").hidden = id !== "emag";
   if (id !== "emag") return;
   // MET: estimativa de intensidade fornecida pela biblioteca
@@ -293,7 +310,7 @@ function mostrarInfo(){
 
 function iniciarPlanos(){
   $("obj").innerHTML = Object.entries(OBJ).map(([k,o]) => `<option value="${k}">${o.n}</option>`).join("");
-  $("obj").onchange = $("local").onchange = mostrarInfo;
+  $("obj").onchange = $("local").onchange = $("freq").onchange = mostrarInfo;
   $("gerar").onclick = () => {
     if (dias.some(d => d.itens.length) && !confirm("Substituir o treino atual por este plano?")) return;
     dias = plano(); atual = 0; ficha(); salvar();
